@@ -472,6 +472,7 @@ class Game {
     for (let i = 0; i < bots; i++) this.addBot();
   }
   startHost(name, color) {
+    if (this.net) this.net.close();
     this.net = new Net(this);
     this.ui.menuMsg('Creating room...');
     this.net.host((id, code) => {
@@ -481,6 +482,7 @@ class Game {
   }
   joinGame(code, name, color) {
     if (!code || code.length < 4) { this.ui.menuMsg('Enter the 5-letter room code from your friend.', true); return; }
+    if (this.net) this.net.close();
     this.net = new Net(this);
     this.ui.menuMsg('Connecting...');
     this.net.join(code, id => {
