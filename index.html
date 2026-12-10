@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ragdoll Rush</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --cur: auto; --line: #666; }
+  * { box-sizing: border-box; border-radius: 0; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 14px Consolas, Menlo, 'DejaVu Sans Mono', monospace; color: #ddd; }
+  html, body, canvas, button, input, .overlay, .panel { cursor: var(--cur); }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.7); z-index: 10; }
+  .card { background: #000; border: 1px solid var(--line); padding: 24px; width: min(380px, 92vw); }
+  h1, h2, h3 { margin: 0 0 12px; font-size: 14px; font-weight: 400; color: #fff; }
+  h1, h2 { font-size: 22px; margin-bottom: 18px; }
+  p { margin: 0 0 16px; }
+  label { display: block; font-size: 12px; color: #888; margin-bottom: 6px; }
+  input, button { font: inherit; color: #ddd; background: #000; border: 1px solid var(--line); padding: 10px 12px; }
+  input { width: 100%; outline: none; }
+  input::placeholder { color: #777; }
+  button:hover { background: #222; }
+  button:active { background: #333; }
+  input:focus, button:focus-visible { outline: none; border-color: #fff; }
+  #codeIn { text-transform: uppercase; }
+  #colors { display: flex; gap: 6px; margin: 10px 0 18px; flex-wrap: wrap; }
+  .swatch { width: 26px; height: 26px; padding: 0; border: 3px solid #000; }
+  .swatch.sel { border-color: #000; box-shadow: 0 0 0 1px #fff; }
+  .swatch:focus-visible { box-shadow: 0 0 0 1px #888; }
+  #btnHost, #btnSolo { width: 100%; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row input { flex: 1; min-width: 0; }
+  #menuMsg { margin-top: 12px; min-height: 18px; }
+  #menuMsg.err { color: #e07070; }
+  .hint { font-size: 12px; color: #888; margin-top: 6px; }
+  .panel { position: fixed; background: #000; border: 1px solid var(--line); padding: 14px; z-index: 5; }
+  #lobby { left: 16px; top: 16px; width: 240px; }
+  #lobby h3 { margin-bottom: 6px; color: #888; }
+  #roomLine { margin-bottom: 14px; color: #888; }
+  #roomCode { font-size: 20px; color: #fff; display: block; margin: 2px 0 8px; }
+  #btnCopy { padding: 4px 10px; font-size: 12px; }
+  .pl { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+  i { font-style: normal; color: #888; font-size: 12px; }
+  .dot { width: 8px; height: 8px; display: inline-block; flex: none; }
+  #hostCtl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  #hostCtl label { width: 100%; margin: 0; }
+  .seg { display: flex; } .seg button { flex: 1; padding: 8px; } .seg button + button { border-left: 0; } .seg button.sel { background: #ddd; color: #000; border-color: #ddd; }
+  .modeHint { font-size: 12px; color: #888; margin: 6px 0 16px; }
+  #hostCtl .seg, #hostCtl .modeHint { width: 100%; margin-bottom: 4px; }
+  #startSel, #toSel { width: 100%; font: inherit; color: #ddd; background: #000; border: 1px solid var(--line); padding: 8px; margin-bottom: 4px; cursor: var(--cur); }
+  #hostCtl button { padding: 8px; flex: 1; font-size: 13px; }
+  #waitMsg, #soloLine { font-size: 12px; color: #888; margin-top: 10px; }
+  #help { z-index: 11; right: 16px; bottom: 40px; width: 290px; font-size: 12px; line-height: 1.6; }
+  #help b { font-weight: 400; color: #888; display: inline-block; width: 96px; }
+  #help h3 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  #help h3 button { padding: 2px 8px; font-size: 12px; }
+  #results ol { padding: 0; margin: 0 0 18px; list-style: none; counter-reset: r; }
+  #results li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #333; counter-increment: r; }
+  #results li::before { content: counter(r); width: 18px; color: #888; }
+  #results li b { font-weight: 400; }
+  #results .rt { margin-left: auto; }
+  #resHost { display: flex; gap: 8px; }
+  #resHost button { flex: 1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="menu" class="overlay">
+  <div class="card">
+    <h1>Ragdoll Rush</h1>
+    <label for="nameIn">Name</label>
+    <input id="nameIn" maxlength="14" autocomplete="off">
+    <div id="colors"></div>
+    <label>Mode</label>
+    <div class="seg"><button data-m="race">Race</button><button data-m="fight">Fight</button></div>
+    <div class="modeHint"></div>
+    <button id="btnHost">Host game</button>
+    <div class="row">
+      <input id="codeIn" maxlength="5" placeholder="Room code" autocomplete="off">
+      <button id="btnJoin">Join</button>
+    </div>
+    <div class="row"><button id="btnSolo">Practice with bots</button></div>
+    <div id="menuMsg"></div>
+    <div class="hint">H: controls</div>
+  </div>
+</div>
+
+<div id="lobby" class="panel hidden">
+  <div id="roomLine">Room code<span id="roomCode"></span><button id="btnCopy">Copy link</button></div>
+  <div id="siteLine" class="hidden" style="margin:-4px 0 14px;color:#aaa"></div>
+  <h3>Players</h3>
+  <div id="plist"></div>
+  <div id="hostCtl">
+    <div class="seg"><button data-m="race">Race</button><button data-m="fight">Fight</button></div>
+    <div class="modeHint"></div>
+    <label for="startSel" class="onlyRace">Start at</label>
+    <select id="startSel" class="onlyRace"></select>
+    <label for="toSel" class="onlyFight">Wins needed</label>
+    <select id="toSel" class="onlyFight"><option>3</option><option selected>5</option><option>10</option><option>20</option></select>
+    <button id="btnAddBot">+ Bot</button>
+    <button id="btnRmBot">- Bot</button>
+    <button id="btnStart">Start</button>
+  </div>
+  <div id="waitMsg">Waiting for the host to start</div>
+  <div id="soloLine">Practice</div>
+</div>
+
+<div id="help" class="panel hidden">
+  <h3>Controls <button id="helpClose">Close</button></h3>
+  <div><b>A / D</b>run</div>
+  <div><b>S</b>duck</div>
+  <div><b>Space</b>jump, climb, break free</div>
+  <div><b>W / S</b>swim up / down</div>
+  <div><b>Shift</b>dive tackle, swim dash</div>
+  <div><b>Mouse</b>aim arms</div>
+  <div><b>Left click</b>punch</div>
+  <div><b>Right click</b>grab with both hands</div>
+  <div><b>Q / E</b>grab with one hand</div>
+  <div><b>F</b>slam or throw</div>
+  <div><b>C</b>shove</div>
+  <div><b>R</b>respawn</div>
+  <div><b>M</b>sound on / off</div>
+  <div><b>Esc</b>leave</div>
+  <div style="margin-top:8px">Red and animals hurt. Hollow can't be gripped.<br>Grab rocks to throw them, or an animal's back to ride it. Hold a knocked out friend to revive them.</div>
+  <h3 style="margin-top:10px">In a fight</h3>
+  <div><b>Left click</b>punch, shoot or swing</div>
+  <div><b>Right click</b>block, sends bullets back</div>
+  <div><b>F</b>throw your weapon</div>
+  <div><b>Q / E</b>grab</div>
+  <div><b>R</b>use your power</div>
+  <div><b>W / Space</b>jump, jump off walls</div>
+</div>
+
+<div id="results" class="overlay hidden">
+  <div class="card">
+    <h2>Results</h2>
+    <ol id="resList"></ol>
+    <div id="resHost"><button id="btnLobby">Lobby</button><button id="btnAgain">Race again</button></div>
+    <div id="resWait">Waiting for the host</div>
+  </div>
+</div>
+<div id="dialog" class="overlay hidden">
+  <div class="card"><p id="dlgText"></p><button id="dlgBtn">OK</button></div>
+</div>
+
+<script>
+// pointer: a plain circle, drawn once and used as the real mouse cursor (PNG, since Safari ignores SVG cursors)
+(() => {
+  const k = document.createElement('canvas'); k.width = k.height = 20;
+  const x = k.getContext('2d');
+  x.beginPath(); x.arc(10, 10, 6, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill();
+  x.lineWidth = 1.5; x.strokeStyle = '#000'; x.stroke();
+  document.documentElement.style.setProperty('--cur', `url(${k.toDataURL()}) 10 10, auto`);
+})();
+</script>
+<!-- async: if a school or work network blocks this, the rest of the game still loads -->
+<script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/level.js"></script>
+<script src="js/player.js"></script>
+<script src="js/world.js"></script>
+<script src="js/critters.js"></script>
+<script src="js/models.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/net.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+<script src="js/fight.js"></script>
+<script src="js/powers.js"></script>
+<script src="js/armor.js"></script>
+<script src="js/limbs.js"></script>
+<script src="js/beasts.js"></script>
+<script src="js/slowmo.js"></script>
+<script>window.game = new Game();</script>
+</body>
+</html>
