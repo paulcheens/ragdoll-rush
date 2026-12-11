@@ -31,7 +31,7 @@ class UI {
     $('btnRmBot').onclick = () => g.removeBot();
     $('btnStart').onclick = () => { Sfx.init(); g.startGame(); };
     const sel = $('startSel');
-    g.level.checkpoints.forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = c.name; sel.appendChild(o); });
+    g.level.checkpoints.forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = i ? `${i}. ${c.name}` : c.name; sel.appendChild(o); });
     sel.onchange = () => { g.startCp = +sel.value; sel.blur(); };
     $('btnAgain').onclick = () => { g.startGame(); };
     $('btnLobby').onclick = () => g.toLobby();

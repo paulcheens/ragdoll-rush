@@ -49,7 +49,7 @@ class Player {
       slamT: 0, slamHand: -1, slamSent: false, slamFall: 0, slammedBy: null, hazCd: 0, gripLock: 0, sinceHurt: 99,
       lastHitBy: null, lastHitT: -99, flash: 0, struggle: 0, wasInWater: false, inWater: false, headUnder: false,
       sharkCd: 0, airT: 0, snatched: null, snatchCd: 0, mantleT: 0, mantleS: null, rock: false, reviveT: 0,
-      wep: null, wepCd: 0, blockT: 0, blockCd: 0, swingT: 0, wallT: 9, wallDir: 0, pow: null, armor: null, frozen: 0, portT: 0, runK: 1, lost: 0, limbHp: [LIMB_HP, LIMB_HP, LIMB_HP, LIMB_HP], hopT: 0, crawlF: 0
+      wep: null, wepCd: 0, blockT: 0, blockCd: 0, swingT: 0, wallT: 9, wallDir: 0, pow: null, armor: null, frozen: 0, portT: 0, runK: 1, lost: 0, limbHp: [LIMB_HP, LIMB_HP, LIMB_HP, LIMB_HP], hopT: 0, crawlF: 0, gun: null
     });
     this.swimDir = { x: 1, y: 0 };
     this.hitSet.clear();
@@ -135,7 +135,7 @@ class Player {
     this.headUnder = L.inWater(H.x, H.y - 3);
 
     // integrate
-    const grav = GRAV * (L.grav || 1) * (L.arena && powerOf(this) === 'Feather' ? 0.5 : 1);
+    const grav = GRAV * (L.grav || 1) * (L.gravs.length ? L.gravAt(P.x, P.y) : 1) * (L.arena && powerOf(this) === 'Feather' ? 0.5 : 1);
     for (let i = 0; i < 11; i++) {
       const p = pts[i];
       const wet = L.inWater(p.x, p.y); p.wet = wet;
@@ -256,7 +256,7 @@ class Player {
       // the host decides who is held; the grace period covers network delay
       if (g.time - s.t > 0.8 && (c.st !== 4 || c.who !== this.id)) { this.snatched = null; this.snatchCd = 2; return; }
     } else if (g.time > s.until || !this.snatchPoint(g)) {
-      if (kind === 'tentacle') { const d = Math.random() < 0.5 ? -1 : 1; for (const p of this.pts) p.addVel(d * 550, -500, dt); } // hurled away
+      if (kind === 'tentacle' || kind === 'kong') { const d = Math.random() < 0.5 ? -1 : 1; for (const p of this.pts) p.addVel(d * 550, -500, dt); } // hurled away
       this.snatched = null; this.snatchCd = 2; return;
     }
     if (g.isMe(this)) g.shake = Math.max(g.shake, kind === 'eagle' ? 4 : 7);
@@ -274,7 +274,8 @@ class Player {
     this.snatched = null; this.snatchCd = 1.5;
   }
   collide(L, dt) {
-    const S = L.solids, D = L.dyn, gone = this.gone;
+    const gone = this.gone, P = this.pts[PELV], close = s => { const R = s.bound + 220, dx = s.x - P.x, dy = s.y - P.y; return dx < R && dx > -R && dy < R && dy > -R; };
+    const S = L.solids.filter(close), D = L.dyn.filter(close);
     for (let i = 0; i < 11; i++) {
       const p = this.pts[i];
       if (p.im === 0 || gone >> i & 1) continue;
@@ -396,7 +397,7 @@ class Player {
       } else {
         this.diveT = 0.6; this.diveCd = 1.2;
         for (const p of pts) {
-          p.px = p.x - f * 560 * LEG_JUMP[this.legs] * dt;
+          p.px = p.x - f * 475 * LEG_JUMP[this.legs] * dt;
           const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - 200 * dt);
         }
         g.sound('whoosh', P.x, P.y);
@@ -406,6 +407,8 @@ class Player {
     const wall = L.arena && !grounded && !hanging && this.wallT < 0.1 ? this.wallDir : 0;
     if (wall && mx === wall) for (const p of pts) if (p.y - p.py > 150 * dt) p.py = p.y - 150 * dt;
     if (inp.jumpP) {
+      // a push upwards; pushes in quick succession do not add up to a rocket launch
+      const heave = (p, v) => { const d = p.y - p.py; p.py = p.y - Math.min(d, Math.max(Math.min(d, 0) - v * dt, -(v + 130) * dt)); };
       const climbing = (this.hands[0] && this.hands[0].type !== 'player') || (this.hands[1] && this.hands[1].type !== 'player');
       if (climbing && this.jumpCd <= 0) {
         const ledge = this.ledgeDir();
@@ -413,10 +416,10 @@ class Player {
         if (ledge) {
           // mantle: vault up and over the edge we're holding
           this.clearLedge(this.ledgeS, ledge);
-          for (const p of pts) { p.px = p.x - ledge * 260 * dt; const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - 760 * dt); }
+          for (const p of pts) { p.px = p.x - ledge * 260 * dt; heave(p, 760); }
           this.gripLock = 0.45;
         } else {
-          for (const p of pts) { p.addVel(mx * 240, 0, dt); const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - 680 * dt); }
+          for (const p of pts) { p.addVel(mx * 240, 0, dt); heave(p, 680); }
           this.gripLock = 0.2;
         }
         this.jumpCd = 0.22; this.sinceGround = 1;
@@ -424,7 +427,7 @@ class Player {
       } else if (this.hookT < 0.12 && this.sinceGround > 0.1 && this.jumpCd <= 0 && m > 0.25) {
         // arm/elbow draped over a ledge: haul yourself up and over
         this.clearLedge(this.hookS, this.hookDir);
-        for (const p of pts) { p.px = p.x - this.hookDir * 240 * dt; const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - 720 * dt); }
+        for (const p of pts) { p.px = p.x - this.hookDir * 240 * dt; heave(p, 720); }
         this.jumpCd = 0.3; this.sinceGround = 1; this.hookT = 1; this.gripLock = 0.35;
         g.sound('jump', P.x, P.y);
       } else if (wall && this.legs && this.jumpCd <= 0 && m > 0.25) {
@@ -436,11 +439,11 @@ class Player {
         if (w && !this.headUnder && this.jumpCd <= 0 && P.y < w.y1 + 45) {
           // mud holds you down unless there is something to climb on to
           const reach = !w.mud || P.x < w.x1 + 130 || P.x > w.x2 - 130 || L.rafts.some(r => Math.abs(r.s.x - P.x) < r.s.hw + 60);
-          for (const p of pts) { const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - (reach ? 680 : 330) * dt); }
+          for (const p of pts) heave(p, reach ? 680 : 330);
           this.jumpCd = 0.45; g.fx('splash', P.x, w.y1, 1);
         }
       } else if (this.sinceGround < 0.12 && this.jumpCd <= 0 && m > 0.25) {
-        for (const p of pts) { const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - (L.arena ? 830 * (this.runK > 1 ? 1.12 : 1) : JUMP) * LEG_JUMP[this.legs] * dt); }
+        for (const p of pts) { const d = p.y - p.py; p.py = p.y - (Math.min(d, 0) - (L.arena ? 910 * (this.runK > 1 ? 1.12 : 1) : JUMP) * LEG_JUMP[this.legs] * dt); }
         this.jumpCd = 0.3; this.sinceGround = 1;
         g.sound('jump', P.x, P.y);
       } else if (L.arena && powerOf(this) === 'Feather' && P.y > -220 && this.jumpCd <= 0 && m > 0.25) {
@@ -456,13 +459,21 @@ class Player {
     if (this.diveT > 0 && !this.inWater && !hanging) this.divePose(m, f);
     else if (this.inWater && !hanging) this.swimPose(dt, m, mx, t, g);
     else if (hanging) this.hangPose(dt, m, mx, f);
-    else this.landPose(dt, m, mx, f, grounded, vx, t);
+    else this.landPose(dt, m, mx, f, grounded, vx, t, L.arena && !grounded && !mx);
 
     if (this.punchT > 0 && this.punchHandCur === 2) this.headbutt(ax, ay);
+    // in fights, holding a weapon up must not push the rest of you along
+    const still = L.arena && !hanging && !this.hands[0] && !this.hands[1] && this.com();
     this.armControl(dt, g, m, f, grounded, vx, t);
+    if (still) this.keepStill(still, 0, true);
+  }
+  // undo any push the muscles gave the body as a whole since `from` (a com()), apart from `imp`
+  keepStill(from, imp = 0, upToo) {
+    const c = this.com(), dx = c[0] - from[0], dp = c[1] - from[1] - imp / c[2], dy = upToo ? c[3] - from[3] : 0, dq = upToo ? c[4] - from[4] : 0;
+    for (const p of this.pts) { p.x -= dx; p.px -= dp; p.y -= dy; p.py -= dq; }
   }
 
-  landPose(dt, m, mx, f, grounded, vx, t) {
+  landPose(dt, m, mx, f, grounded, vx, t, still) {
     if (!this.legs) { this.crawlPose(dt, m, mx, f, grounded); return; }
     this.hop(dt, mx, m);
     const one = this.legs === 1; // hopping on one leg
@@ -533,10 +544,10 @@ class Player {
       }
     }
     // on ice, balancing must not push you along
-    if (slick) { const c = this.com(), dx = c[0] - com0[0], dp = c[1] - com0[1] - imp / c[2]; for (const p of pts) { p.x -= dx; p.px -= dp; } }
+    if (slick || still) this.keepStill(com0, imp);
   }
-  // centre of mass: [x now, x last step, total mass]
-  com() { let x = 0, px = 0, m = 0; for (const p of this.pts) { x += p.x * p.m; px += p.px * p.m; m += p.m; } return [x / m, px / m, m]; }
+  // centre of mass: [x now, x last step, total mass, y now, y last step]
+  com() { let x = 0, px = 0, y = 0, py = 0, m = 0; for (const p of this.pts) { x += p.x * p.m; px += p.px * p.m; y += p.y * p.m; py += p.py * p.m; m += p.m; } return [x / m, px / m, m, y / m, py / m]; }
   divePose(m, f) {
     this.anchor = null;
     const pts = this.pts, P = pts[PELV], N = pts[NECK], H = pts[HEAD];
@@ -617,7 +628,7 @@ class Player {
       if (this.hands[h] && !held && !slamming) this.release(h, g);
       const att = this.hands[h];
       const W = this.wep && WEAPONS[this.wep.w];
-      let tx = 0, ty = 0, k = 0, vi = 0.6;
+      let tx = 0, ty = 0, k = 0, vi = 0.6, armed = false;
       if (slamming) {
         if (this.slamT > 0.2) { tx = N.x - f * 4; ty = N.y - 46; k = 0.35; }
         else {
@@ -629,7 +640,8 @@ class Player {
       } else if (W && (main || W.two)) {
         // hold the weapon out along the aim (melee swings sweep through it)
         const a = weaponAngle(this), poke = W.thrust && this.swingT > 0 ? Math.sin(Math.PI * this.swingT / SWING) * 24 : 0, r = (main ? 22 : 13) + poke;
-        tx = N.x + Math.cos(a) * r; ty = N.y + 4 + Math.sin(a) * r; k = 0.45;
+        // raised weapons go past the face, not through it
+        tx = N.x + Math.cos(a) * r + f * 15 * Math.max(0, -Math.sin(a)); ty = N.y + 4 + Math.sin(a) * r; k = 0.45; armed = true;
       } else if (this.punchT > 0 && this.punchHandCur === h) { tx = N.x + ax * 48; ty = N.y + ay * 48; k = 0.55; }
       else if (this.shoveT > 0) { tx = N.x + ax * 44 - ay * side * 6; ty = N.y + ay * 44 + ax * side * 6; k = 0.5; }
       else if (held) { tx = N.x + ax * 31; ty = N.y + ay * 31; k = 0.3; }
@@ -652,7 +664,7 @@ class Player {
         // reaction on the torso so arm swings can't propel the body (momentum conserving)
         const hx = hand.x, hy = hand.y;
         nudge(hand, tx, ty, kk, vi);
-        const rx = (hand.x - hx) * 0.5, ry = (hand.y - hy) * 0.5, P = pts[PELV];
+        const q = armed ? 0 : 0.5, rx = (hand.x - hx) * q, ry = (hand.y - hy) * q, P = pts[PELV];
         N.x -= rx * 0.3; N.y -= ry * 0.3; P.x -= rx * 0.2; P.y -= ry * 0.2;
         N.px -= rx * 0.3 * (1 - vi); N.py -= ry * 0.3 * (1 - vi); P.px -= rx * 0.2 * (1 - vi); P.py -= ry * 0.2 * (1 - vi);
         const [ex, ey] = ik(N.x, N.y, tx, ty, 15, 15, f);
@@ -783,13 +795,14 @@ class Player {
           }
         }
       }
+      if (!L.arena) this.raceBits(dt, g);
       g.worldHazards(this, dt);
       if (this.snatched) this.updateSnatch(dt, g);
     }
 
     // slam impact / fall damage
     let maxHs = 0;
-    for (const p of pts) if (p.hs > maxHs) maxHs = p.hs;
+    for (const p of pts) if (p.hs > maxHs && !(p.cn && p.cn.dmg)) maxHs = p.hs; // things that hit you do their own damage
     if (this.slamFall > 0 && maxHs > 420 && this.ko <= 0) {
       this.slamFall = 0;
       this.invuln = 0;

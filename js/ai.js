@@ -74,6 +74,8 @@ function botThink(b, g, dt) {
     return;
   }
 
+  if (x > 18900) { raceBot(b, g, dt, ai, inp, grounded, climbing); return; } // see level2.js
+
   // ---- swimming ----
   if (b.inWater || (x > 6000 && x < 8290 && y > -230)) {
     while (ai.wi < WATER_WP.length - 1 && (Math.hypot(WATER_WP[ai.wi][0] - x, WATER_WP[ai.wi][1] - y) < 55 || WATER_WP[ai.wi][0] < x - 160)) ai.wi++;

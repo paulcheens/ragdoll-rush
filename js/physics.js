@@ -45,7 +45,9 @@ class Solid {
     return [this.x + lx * c - ly * s, this.y + lx * s + ly * c];
   }
   contains(x, y, pad = 0) {
-    if (this.type === 'circle') return Math.hypot(x - this.x, y - this.y) < this.r + pad;
+    const R = this.bound + pad * 1.5, dx = x - this.x, dy = y - this.y;
+    if (dx > R || dx < -R || dy > R || dy < -R) return false;
+    if (this.type === 'circle') return Math.hypot(dx, dy) < this.r + pad;
     const [lx, ly] = this.toLocal(x, y);
     return Math.abs(lx) < this.hw + pad && Math.abs(ly) < this.hh + pad;
   }

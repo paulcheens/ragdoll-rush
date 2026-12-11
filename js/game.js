@@ -69,8 +69,9 @@ class Game {
   }
   fixedStep(dt) {
     const L = this.level;
+    if (!L.arena) L.focus = this.locals.map(p => p.pts[PELV].x);
     L.update(this.time, this.gateOpen());
-    for (const r of L.ropes) r.step(dt);
+    for (const r of L.ropes) if (L.arena || L.near(r.ax, r.ax)) r.step(dt);
     if (L.arena) this.fightStep(dt);
     else if (this.isHost) {
       this.shark.update(dt, this.sharkTargets());
@@ -147,6 +148,7 @@ class Game {
       const k = Math.floor(this.time / st.period), u = this.time - k * st.period;
       if (u < st.warn) { this.shake = Math.max(this.shake, 2); if (this.herdK !== k) { this.herdK = k; Sfx.play('warn', 0.6); } }
     }
+    if (this.me && !this.level.arena) for (const z of this.level.zones) if (z.shake && Math.abs(this.me.pts[PELV].x - (z.x1 + z.x2) / 2) < (z.x2 - z.x1) / 2) this.shake = Math.max(this.shake, z.shake);
     // bubbles from submerged heads
     for (const e of this.entList) {
       const h = e.pts[HEAD];
@@ -250,7 +252,7 @@ class Game {
       }
       if (this.sevT <= 0) {
         this.sevT = rand(7, 12);
-        const cands = this.entList.filter(e => (e.local || e.has) && !e.down && !e.finished && (e.pts[PELV].x < 5900 || e.pts[PELV].x > 8400) && e.pts[PELV].x > 700 && e.pts[PELV].x < 11500);
+        const cands = this.entList.filter(e => (e.local || e.has) && !e.down && !e.finished && (e.pts[PELV].x < 5900 || e.pts[PELV].x > 8400) && e.pts[PELV].x > 700 && (e.pts[PELV].x < 11500 || e.pts[PELV].x > 19200));
         if (cands.length) {
           const e = cands[Math.random() * cands.length | 0];
           this.spawnEvent({ k: 'meteor', t0: this.time + 0.2, seed: Math.random() * 1e9 | 0, x0: Math.round(e.pts[PELV].x + rand(-50, 350)) });
@@ -572,11 +574,11 @@ class Game {
     if (!this.gateOpen()) return;
     const ids = this.roster.map(r => r.id);
     if (!ids.length) return;
-    const fv = Object.values(this.fins);
-    const nf = ids.filter(id => this.fins[id] != null).length;
-    const rt = this.raceTime();
-    const first = fv.length ? Math.min(...fv) : Infinity;
-    if (nf === ids.length || (fv.length && rt - first > 60) || rt > 1200) { this.phase = 'results'; this.sendRound(); }
+    const nf = ids.filter(id => this.fins[id] != null).length, rt = this.raceTime();
+    // only people count: nobody waits for the bots, and bots finishing does not rush anyone
+    const ppl = this.roster.filter(r => !r.bot), people = ppl.map(r => this.fins[r.id]).filter(f => f != null);
+    const over = people.length && (people.length === ppl.length ? rt - Math.max(...people) > 10 : rt - Math.min(...people) > 180);
+    if (nf === ids.length || over || rt > 3600) { this.phase = 'results'; this.sendRound(); }
   }
   standings() {
     return this.roster.map(r => {

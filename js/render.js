@@ -6,7 +6,7 @@ const C = {
   text: '#ddd', mute: '#888', danger: '#b54242', water: '#10161d', surface: '#465563', gripDot: '#fff', animal: '#a3a3a3', lurk: '#4a4a4a', rock: '#ccc'
 };
 const FONT = 'Consolas, Menlo, "DejaVu Sans Mono", monospace';
-const HURTS = new Set(['axe', 'sweeper', 'spike', 'lava', 'press']);
+const HURTS = new Set(['axe', 'sweeper', 'spike', 'lava', 'press', 'cactus']);
 const HOLLOW = new Set(['ice', 'slime', 'gate']);
 
 class Renderer {
@@ -21,7 +21,10 @@ class Renderer {
     this.W = innerWidth; this.H = innerHeight;
     this.cv.width = this.W * this.dpr; this.cv.height = this.H * this.dpr;
   }
-  screenToWorld(sx, sy) { const z = this.cam.z; return { x: this.cam.x + (sx - this.W / 2) / z, y: this.cam.y + (sy - this.H / 2) / z }; }
+  screenToWorld(sx, sy) {
+    const z = this.cam.z, dx = (sx - this.W / 2) / z, dy = (sy - this.H / 2) / z, a = -(this.roll || 0), c = Math.cos(a), s = Math.sin(a);
+    return { x: this.cam.x + dx * c - dy * s, y: this.cam.y + dx * s + dy * c };
+  }
   updateCamera(dt) {
     const g = this.g; let tx, ty;
     if (g.level.arena) { // the whole arena fits on screen
@@ -34,7 +37,9 @@ class Renderer {
       const P = g.me.pts[PELV];
       const vx = (P.x - P.px) / DT;
       tx = P.x + clamp(vx * 0.25, -140, 140) + g.me.f * 40; ty = P.y - 70;
-    } else { tx = (this.t * 140) % g.level.endX; ty = -380 + Math.sin(this.t * 0.2) * 80; }
+      const q = this.zone;
+      if (q) { ty += (q.camY || 0) * this.zoneK; if (q.roll) { const a = q.roll(g.time) + Math.PI; this.roll = (a - Math.floor(a / TAU) * TAU - Math.PI) * this.zoneK; } }
+    } else { tx = (this.t * 140) % 18900; ty = -380 + Math.sin(this.t * 0.2) * 80; }
     if (!this.camInit || Math.abs(tx - this.cam.x) > 1600) { this.cam.x = tx; this.cam.y = ty; this.camInit = true; }
     const k = 1 - Math.exp(-dt * 5);
     this.cam.x = lerp(this.cam.x, tx, k); this.cam.y = lerp(this.cam.y, ty, k);
@@ -63,6 +68,8 @@ class Renderer {
   // dt is slowed down in slow motion, real is not
   draw(dt, real = dt) {
     const g = this.g, c = this.ctx;
+    this.findZone();
+    if (this.drawFrozen(real)) return;
     this.t += dt;
     this.updateCamera(real);
     const z = this.cam.z, dpr = this.dpr;
@@ -74,8 +81,8 @@ class Renderer {
     const s = z * dpr;
     c.setTransform(s, 0, 0, s, dpr * (this.W / 2 + sx) - this.cam.x * s, dpr * (this.H / 2 + sy) - this.cam.y * s);
     if (this.roll) { c.translate(this.cam.x, this.cam.y); c.rotate(this.roll); c.translate(-this.cam.x, -this.cam.y); }
-    this.vx1 = this.cam.x - this.W / 2 / z - 60; this.vx2 = this.cam.x + this.W / 2 / z + 60;
-    this.vy1 = this.cam.y - this.H / 2 / z - 60; this.vy2 = this.cam.y + this.H / 2 / z + 60;
+    const far = this.roll ? Math.hypot(this.W, this.H) : 0, hw = (far || this.W) / 2 / z + 60, hh = (far || this.H) / 2 / z + 60; // turned round, the corners reach further
+    this.vx1 = this.cam.x - hw; this.vx2 = this.cam.x + hw; this.vy1 = this.cam.y - hh; this.vy2 = this.cam.y + hh;
     c.lineCap = 'butt'; c.lineJoin = 'round';
 
     c.save();
@@ -83,6 +90,7 @@ class Renderer {
     this.drawWater();
     this.drawSigns();
     this.drawCheckpoints();
+    if (!g.level.arena) this.drawZones('draw');
     this.drawArms();
     this.drawRopes();
     this.drawSolids();
@@ -98,14 +106,16 @@ class Renderer {
     if (g.level.arena) this.drawItems();
     if (!g.level.arena || g.phase !== 'fight' || g.time > g.fight.rs - 0.85) this.drawPlayers();
     this.drawRocks();
-    if (g.level.arena) this.drawFight();
+    if (g.level.arena) this.drawFight(); else this.drawZones('front');
     this.drawLasers();
     this.drawParticles();
     if (g.level.arena) this.drawSnow(dt);
     c.restore();
     this.drawEyes();
+    if (this.zone && this.zone.over) this.zone.over(this, g.time, this.zoneK);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawHUD();
+    if (this.zone && this.zone.invert && this.zoneK > 0.3) { c.save(); c.globalCompositeOperation = 'difference'; c.fillStyle = '#fff'; c.fillRect(0, 0, this.W, this.H); c.restore(); }
   }
 
   // the cave is black except around you and its lamps
@@ -187,7 +197,10 @@ class Renderer {
     for (const o of L.portals || []) this.drawPortal(o);
     c.save(); c.translate(0, L.arena ? this.rise(3) : 0); for (const d of L.decos) this.poly(d.poly, C.solid); c.restore();
     for (const s of L.solids) {
-      if (!s.active || !this.visible(s.x, s.y, s.bound)) continue;
+      if (s.blink && !s.unseen && !s.active && this.visible(s.x, s.y, s.bound)) { // where it will come back
+        c.setLineDash([4, 8]); c.strokeStyle = '#4a4a4a'; c.lineWidth = 1.5; c.strokeRect(s.x - s.hw, s.y - s.hh, s.hw * 2, s.hh * 2); c.setLineDash([]);
+      }
+      if (!s.active || s.unseen || s.kind === 'void' || !this.visible(s.x, s.y, s.bound)) continue;
       if (s.type === 'circle') { this.drawCircleSolid(s); continue; }
       const hw = s.hw, hh = s.hh;
       c.save();
@@ -244,6 +257,12 @@ class Renderer {
           if (!s.slick) for (let x = -hw + 4, i = 0; x < hw - 14; x += 24, i++) c.fillRect(x, -hh + 7, 12, 2 + i * 7 % 4);
         }
         if (s.kind === 'raft') { c.fillStyle = '#000'; for (let x = -hw + 38; x < hw - 5; x += 38) c.fillRect(x, -hh, 2, hh * 2); }
+        else if (s.kind === 'blink') { c.fillStyle = '#e8e8e8'; c.fillRect(-hw, -hh, hw * 2, hh * 2); }
+        else if (s.kind === 'piston') { c.fillStyle = s.hot(this.g.time) ? C.danger : '#ccc'; c.fillRect(-hw, -hh, hw * 2, 8); c.fillStyle = '#000'; c.fillRect(-hw, -hh + 26, hw * 2, 2); }
+        else if (s.kind === 'train') {
+          c.fillStyle = '#000'; c.fillRect(-hw + 8, -hh + 8, hw * 2 - 16, 3); for (let x = -hw + 30; x < hw; x += 56) c.fillRect(x, -hh + 18, 26, 16);
+          for (const x of [-hw + 30, -hw + 64, hw - 64, hw - 30]) { this.circle(x, hh, 13, '#222'); this.ring(x, hh, 12, C.line, 2); }
+        } else if (s.kind === 'cactus') { c.fillStyle = '#000'; for (let y = -hh + 6; y < hh - 4; y += 10) c.fillRect(-4, y, 8, 2); }
         else if (s.kind === 'crusher') { c.fillStyle = C.danger; c.fillRect(-hw, hh - 8, hw * 2, 8); }
         else if (s.kind === 'crumble') { c.strokeStyle = '#ccc'; c.lineWidth = 1.5; c.setLineDash([6, 5]); c.strokeRect(-hw + 1, -hh + 1, hw * 2 - 2, hh * 2 - 2); }
         else if (s.kind === 'belt') {
@@ -256,6 +275,7 @@ class Renderer {
     }
   }
   drawCircleSolid(s) {
+    if (this.drawRaceCircle(s)) return;
     const c = this.ctx;
     const n = s.kind === 'saw' ? 12 : 8, out = s.kind === 'saw' ? s.r * 1.12 : s.r + 10, inn = s.kind === 'saw' ? s.r * 0.85 : s.r * 0.8;
     const a0 = s.kind === 'saw' ? s.a || 0 : 0;
@@ -286,6 +306,7 @@ class Renderer {
         for (let i = 0; i < 3; i++) { const a = d.spin + i * 2.1; this.circle(d.x + Math.cos(a) * d.r * 0.5, d.y + Math.sin(a) * d.r * 0.5, d.r * 0.18, '#bdbdbd'); }
         continue;
       }
+      if (this.drawRaceDyn(d)) continue;
       this.circle(d.x, d.y, d.r, C.danger);
       if (d.kind !== 'ball') { const a = d.spin || 0; this.seg(d.x, d.y, d.x + Math.cos(a) * d.r, d.y + Math.sin(a) * d.r, '#000', 2); }
     }
@@ -312,7 +333,7 @@ class Renderer {
     for (const l of L.lasers) {
       if (!this.visible(l.x1, (l.y1 + l.y2) / 2, 400)) continue;
       const st = L.laserState(l, g.time);
-      c.fillStyle = C.move; c.fillRect(l.x1 - 12, l.y1 - 16, 24, 16);
+      if (!l.beam) { c.fillStyle = C.move; c.fillRect(l.x1 - 12, l.y1 - 16, 24, 16); }
       if (st === 2) this.seg(l.x1, l.y1, l.x2, l.y2, '#e04848', 6);
       else if (st === 1) { c.setLineDash([6, 8]); this.seg(l.x1, l.y1, l.x2, l.y2, C.danger, 1.5); c.setLineDash([]); }
     }
@@ -376,7 +397,7 @@ class Renderer {
           this.circle(h.x, h.y, h.r, C.danger);
           break;
         default:
-          this.circle(h.x, h.y, h.r, h.kind === 'blast' ? C.danger : C.animal);
+          if (!this.drawRaceHazard(h)) this.circle(h.x, h.y, h.r, h.kind === 'blast' ? C.danger : C.animal);
       }
     }
   }
@@ -418,7 +439,7 @@ class Renderer {
     return 1000 * k * k;
   }
   // a weapon drawn from the hand outwards, pointing along angle a; kick is 1 just after a shot, then fades to 0
-  weapon(w, x, y, a, kick = 0, size = 1) {
+  weapon(w, x, y, a, kick = 0, size = 0.68) {
     const c = this.ctx, W = WEAPONS[w]; if (!W) return;
     c.save(); c.translate(x, y); c.rotate(a); if (Math.cos(a) < 0) c.scale(1, -1);
     c.translate(-kick * 7, 0); c.rotate(-kick * 0.22); c.scale(size, size);
@@ -448,15 +469,15 @@ class Renderer {
     for (const it of g.items) {
       const p = it.p, W = WEAPONS[it.w];
       if (it.pw != null) { // power orb
-        const y = p.y - 10 + Math.sin(this.t * 3) * 3, r = 17 + Math.sin(this.t * 5) * 1.2;
-        this.circle(p.x, y, r + 2, '#000'); this.circle(p.x, y, r, '#fff'); this.ring(p.x, y, r + 5, '#777', 1.5);
-        this.icon(POWERS[it.pw].name, p.x, y, 1.25, '#000', 2.4);
+        const y = p.y - 10 + Math.sin(this.t * 3) * 3, r = 13 + Math.sin(this.t * 5);
+        this.circle(p.x, y, r + 2, '#000'); this.circle(p.x, y, r, '#fff'); this.ring(p.x, y, r + 4, '#777', 1);
+        this.icon(POWERS[it.pw].name, p.x, y, 0.95, '#000', 2.4);
         continue;
       }
-      if (it.age > 18 && Math.sin(this.t * 20) > 0) continue; // about to vanish
+      if (it.age > 13 && Math.sin(this.t * 20) > 0) continue; // about to vanish
       if (it.ar != null) this.armorItem(it);
       else if (it.am <= 0 && !W.melee) this.ctx.globalAlpha = 0.4;
-      if (W) this.weapon(it.w, p.x - (it.live ? 0 : 12), p.y, it.live ? (W.thrust ? Math.atan2(p.y - p.py, p.x - p.px) : it.age * 14) : 0);
+      if (W) this.weapon(it.w, p.x - (it.live ? 0 : 8), p.y, it.live ? (W.thrust ? Math.atan2(p.y - p.py, p.x - p.px) : it.age * 14) : 0);
       this.ctx.globalAlpha = 1;
       if (!it.by && !p.cn) { const y = p.y - (it.ar != null ? 22 : 0); this.seg(p.x - 12, y - 26, p.x, y - 6, C.mute, 1); this.seg(p.x + 12, y - 26, p.x, y - 6, C.mute, 1); this.seg(p.x - 16, y - 26, p.x + 16, y - 26, C.text, 2); }
     }
@@ -704,6 +725,7 @@ class Renderer {
       let tt = g.phase === 'results' ? 'Results' : fmtTime(me.finished ? me.finishTime : g.raceTime());
       if (g.phase === 'race' && st.length > 1) tt += `  ${ordinal(st.findIndex(s => s.id === me.id) + 1)}/${st.length}`;
       this.label(tt, mid, 50, 15);
+      this.text(`${me.cp ? me.cp + '. ' : ''}${L.checkpoints[me.cp].name}`, mid, 78, 12, C.mute, 'center');
       // standings
       const pw = 180, px = W - pw - 16, ph = 12 + st.length * 18;
       this.box(px, 16, pw, ph);
@@ -758,7 +780,7 @@ class Renderer {
   }
   drawToasts() {
     const g = this.g, c = this.ctx, mid = Math.round(this.W / 2);
-    let ty = 92;
+    let ty = this.g.level.arena ? 92 : 104;
     for (const t of g.toastList) {
       c.globalAlpha = clamp(t.t * 2, 0, 1);
       ty += this.label(t.text, mid, ty, 13) + 6;

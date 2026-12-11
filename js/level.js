@@ -7,6 +7,7 @@ class Level {
     this.cannons = []; this.rockLanes = []; this.dyn = []; this.checkpoints = [];
     this.signs = []; this.decos = []; this.fans = [];
     this.rafts = []; this.critters = []; this.rockPiles = []; this.spiders = []; this.swamp = null; this.stampede = null; this.cave = null; this.finish = null; this.gate = null; this.killY = 1600; this.boulder = null;
+    this.gens = []; this.faunas = []; this.blinks = []; this.guns = []; this.warps = []; this.gravs = []; this.zones = []; this.focus = null; this.t = 0; // see level2.js
   }
   add(s) {
     this.solids.push(s);
@@ -31,12 +32,20 @@ class Level {
     let fx = 0, fy = 0;
     for (const w of this.winds) {
       if (x > w.x1 && x < w.x2 && y > w.y1 && y < w.y2) {
-        const k = clamp((y - w.y1) / w.fade, 0, 1);
+        if (w.calm && w.calm.some(c => x > c.x1 && x < c.x2 && y > c.y1)) continue;
+        const k = clamp((y - w.y1) / w.fade, 0, 1) * (w.at ? w.at(this.t) : 1);
         fx += w.fx * k; fy += w.fy * k;
       }
     }
     return [fx, fy];
   }
+  // how strong gravity is here (1 = normal)
+  gravAt(x, y) {
+    for (const z of this.gravs) if (x > z.x1 && x < z.x2 && y > z.y1 && y < z.y2) return z.at(this.t);
+    return 1;
+  }
+  // is anyone simulated on this computer anywhere near?
+  near(x1, x2, pad = 2400) { return !this.focus || this.focus.some(f => f > x1 - pad && f < x2 + pad); }
   // first solid surface below (x, y0); returns y or null
   raycastDown(x, y0, maxY = 1500) {
     for (let y = y0; y < maxY; y += 6) {
@@ -53,13 +62,20 @@ class Level {
     return null;
   }
   update(t, gateOpen) {
+    this.t = t;
     for (const s of this.kin) {
+      if (s.hx != null && !this.near(s.hx, s.hx, 4500)) continue;
       const q = s.pose(t), q1 = s.pose(t + 0.008), q0 = s.pose(t - 0.008);
       s.x = q.x; s.y = q.y; s.a = q.a || 0;
       s.vx = (q1.x - q0.x) / 0.016; s.vy = (q1.y - q0.y) / 0.016;
       s.va = ((q1.a || 0) - (q0.a || 0)) / 0.016;
     }
-    for (const l of this.lasers) if (l.sweep) l.x1 = l.x2 = l.sweep(t);
+    for (const l of this.lasers) if (l.sweep) l.x1 = l.x2 = l.sweep(t); else if (l.move) [l.x1, l.y1, l.x2, l.y2] = l.move(t);
+    for (const s of this.blinks) {
+      const b = s.blink; if (b.f) { s.active = b.f(t); continue; }
+      const u = cyc(t + b.off, b.period);
+      s.active = u < b.on; s.shaking = s.active && u > b.on - 0.45;
+    }
     if (this.gate) this.gate.active = !gateOpen;
     for (const s of this.crumbles) {
       const u = t - s.cr;
@@ -68,7 +84,9 @@ class Level {
     }
     // dynamic hazards (deterministic functions of the shared clock)
     const dyn = this.dyn; dyn.length = 0;
+    for (const q of this.gens) if (this.near(q.x1, q.x2)) q.f(t, s => dyn.push(s));
     for (const c of this.cannons) {
+      if (c.race && !this.near(c.x - 1700, c.x)) continue;
       const base = Math.floor((t - c.off) / c.period);
       for (let j = 0; j <= Math.ceil(c.life / c.period); j++) {
         const tf = (base - j) * c.period + c.off, age = t - tf;
@@ -79,6 +97,7 @@ class Level {
     }
     for (let li = 0; li < this.rockLanes.length; li++) {
       const r = this.rockLanes[li];
+      if (!this.near(r.x1, r.x2)) continue;
       const k = Math.floor((t - r.off) / r.period), age = t - (k * r.period + r.off);
       if (age < 1.25) {
         const rx = r.x1 + mulberry32(k * 13 + li * 7919)() * (r.x2 - r.x1);
@@ -116,6 +135,7 @@ class Level {
   }
   // animals that are pure functions of the shared clock: bats and spiders
   fauna(t, out) {
+    for (const q of this.faunas) if (this.near(q.x1, q.x2)) q.f(t, out);
     const v = this.cave, k = v ? Math.floor(t / v.batPeriod) : 0;
     if (v) for (let j = k - 1; j <= k; j++) {
       const age = t - j * v.batPeriod, r = mulberry32(j * 53 + 11), n = 3 + (r() * 3 | 0), y0 = -1030 + r() * 110;
@@ -131,6 +151,7 @@ class Level {
     }
   }
   laserState(l, t) {
+    if (l.always) return 2;
     const u = (((t + l.off) % l.period) + l.period) % l.period / l.period;
     return u < 0.42 ? 0 : u < 0.58 ? 1 : 2; // 0 off, 1 warning, 2 on
   }
@@ -357,9 +378,7 @@ function buildLevel() {
   B(18330, -1480, 18900, 820, { kind: 'rock' });
   B(18330, -1270, 18342, -1225, ICE);
   B(18330, -1400, 18342, -1350, ICE);
-  B(18900, -2000, 18960, 820, METAL);
   L.critters.push(new Critter('eagle', { x1: 17510, x2: 18740, y1: -2000, y2: -600 }, 17600, 18700));
-  L.finish = { x1: 18760, x2: 18900, y1: -1900, y2: -1480, flagX: 18830 };
   L.signs.push({ x: 17370, y: -1100, text: 'EAGLE PEAK', big: true });
   L.signs.push({ x: 17370, y: -1070, text: 'Move when it dives' });
 
@@ -378,6 +397,7 @@ function buildLevel() {
     { x: 15800, y: -900, name: 'Dark Cave' },
     { x: 17340, y: -900, name: 'Eagle Peak' }
   ];
-  L.startX = 0; L.endX = 18830;
+  L.startX = 0;
+  extendRace(L, { B, pendulum, mace, windmill, crusher, saw, SPIKE, METAL }); // 23 more sections, then the finish
   return L;
 }

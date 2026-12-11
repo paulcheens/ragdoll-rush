@@ -3,24 +3,24 @@
 // cd: seconds between attacks, sp: bullet speed, kb: knockback, rec: recoil, rare: how often it drops (1 = normal)
 // what they look like is in models.js
 const WEAPONS = [
-  { name: 'Pistol', ammo: 9, cd: 0.24, dmg: 17, sp: 1700, kb: 420, rec: 70, rare: 1 },
-  { name: 'Rapid', ammo: 28, cd: 0.085, dmg: 8, sp: 1600, kb: 190, rec: 45, spread: 0.07, auto: true, rare: 1 },
-  { name: 'Shotgun', ammo: 4, cd: 0.75, n: 7, dmg: 8, sp: 1500, kb: 300, rec: 430, spread: 0.2, life: 0.3, two: true, rare: 1 },
-  { name: 'Sniper', ammo: 3, cd: 1.1, dmg: 75, sp: 3600, kb: 1100, rec: 380, two: true, rare: 0.6 },
-  { name: 'Rocket', ammo: 3, cd: 1, dmg: 75, sp: 780, kb: 1150, rec: 240, r: 6, boom: 130, two: true, rare: 0.6 },
-  { name: 'Minigun', ammo: 80, cd: 0.05, dmg: 5, sp: 1500, kb: 130, rec: 145, spread: 0.13, auto: true, two: true, rare: 0.6 },
-  { name: 'Bouncer', ammo: 8, cd: 0.3, dmg: 24, sp: 950, kb: 480, rec: 90, r: 5, bounce: 6, e: 1, life: 2.6, rare: 0.8 },
-  { name: 'Bats', ammo: 4, cd: 0.7, n: 2, dmg: 18, sp: 400, kb: 380, rec: 120, spread: 0.4, r: 10, bounce: 9, e: 1, home: true, life: 4, two: true, rare: 0.7 },
+  { name: 'Pistol', ammo: 9, cd: 0.24, dmg: 17, sp: 1700, kb: 420, rec: 25, rare: 1 },
+  { name: 'Rapid', ammo: 28, cd: 0.085, dmg: 8, sp: 1600, kb: 190, rec: 10, spread: 0.07, auto: true, rare: 1 },
+  { name: 'Shotgun', ammo: 4, cd: 0.75, n: 7, dmg: 8, sp: 1500, kb: 300, rec: 200, spread: 0.2, life: 0.3, two: true, rare: 1 },
+  { name: 'Sniper', ammo: 3, cd: 1.1, dmg: 75, sp: 3600, kb: 1100, rec: 180, two: true, rare: 0.6 },
+  { name: 'Rocket', ammo: 3, cd: 1, dmg: 75, sp: 780, kb: 1150, rec: 130, r: 6, boom: 130, two: true, rare: 0.6 },
+  { name: 'Minigun', ammo: 80, cd: 0.05, dmg: 5, sp: 1500, kb: 130, rec: 14, spread: 0.13, auto: true, two: true, rare: 0.6 },
+  { name: 'Bouncer', ammo: 8, cd: 0.3, dmg: 24, sp: 950, kb: 480, rec: 30, r: 5, bounce: 6, e: 1, life: 2.6, rare: 0.8 },
+  { name: 'Bats', ammo: 4, cd: 0.7, n: 2, dmg: 18, sp: 400, kb: 380, rec: 50, spread: 0.4, r: 10, bounce: 9, e: 1, home: true, life: 4, two: true, rare: 0.7 },
   { name: 'Grenades', ammo: 3, cd: 0.6, dmg: 70, sp: 820, kb: 1050, rec: 0, r: 7, boom: 125, fuse: true, grav: 1300, bounce: 99, e: 0.5, life: 1.4, rare: 0.8 },
-  { name: 'Magnet', ammo: 2, cd: 1, dmg: 40, sp: 270, kb: 700, rec: 160, r: 12, boom: 105, fuse: true, ghost: true, pull: 380, life: 2.4, two: true, rare: 0.5 },
-  { name: 'Sword', melee: true, cd: 0.4, dmg: 26, kb: 620, reach: 64, thr: 40, rare: 1 },
-  { name: 'Spear', melee: true, thrust: true, cd: 0.5, dmg: 24, kb: 520, reach: 84, thr: 65, rare: 0.9 },
-  { name: 'Hammer', melee: true, cd: 0.8, dmg: 28, kb: 1700, reach: 58, thr: 35, two: true, rare: 0.9 },
+  { name: 'Magnet', ammo: 2, cd: 1, dmg: 40, sp: 270, kb: 700, rec: 60, r: 12, boom: 105, fuse: true, ghost: true, pull: 380, life: 2.4, two: true, rare: 0.5 },
+  { name: 'Sword', melee: true, cd: 0.4, dmg: 26, kb: 620, reach: 54, thr: 40, rare: 1 },
+  { name: 'Spear', melee: true, thrust: true, cd: 0.5, dmg: 24, kb: 520, reach: 70, thr: 65, rare: 0.9 },
+  { name: 'Hammer', melee: true, cd: 0.8, dmg: 28, kb: 1700, reach: 50, thr: 35, two: true, rare: 0.9 },
   // never dropped: used by powers and barrels
   { name: 'Meteor', dmg: 45, sp: 1150, kb: 900, r: 14, boom: 105, life: 3, rare: 0 },
   { name: 'Bull', dmg: 20, sp: 660, kb: 1000, r: 30, ghost: true, pierce: true, life: 3, rare: 0 },
   { name: 'Barrel', dmg: 60, kb: 1100, boom: 125, rare: 0 },
-  { name: 'Animal Gun', beast: true, ammo: 2, cd: 1, dmg: 0, sp: 800, kb: 0, rec: 300, two: true, rare: 1.2 } // see beasts.js
+  { name: 'Animal Gun', beast: true, ammo: 2, cd: 1, dmg: 0, sp: 800, kb: 0, rec: 130, two: true, rare: 1.2 } // see beasts.js
 ];
 const W_METEOR = 13, W_BULL = 14, W_BARREL = 15;
 const SWING = 0.2, BLOCK = 0.35, FIGHT_LAVA_AT = 40;
@@ -123,7 +123,7 @@ Object.assign(Game.prototype, {
     if (f.win == null) {
       // the first few weapons are already on their way down when the fight starts
       if (this.time > f.rs - 1.1 && (this.dropT -= dt) <= 0) { this.dropT = ++this.dropN < 4 ? 0.35 : rand(1.6, 3);
-        if (this.items.filter(it => it.w != null).length < 7) this.dropWeapon();
+        if (this.items.filter(it => it.w != null).length < 5) this.dropWeapon();
       }
       if (this.time < f.rs) return;
       if ((this.powT -= dt) <= 0) { this.powT = rand(3.5, 6); if (this.items.filter(it => it.pw != null).length < 2) this.dropPower(); }
@@ -318,7 +318,7 @@ Object.assign(Game.prototype, {
       p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + (wet ? 0 : 1500 * dt * dt); p.cn = null; p.hs = 0;
       for (const s of L.solids) if (collidePt(p, s, dt) && s.kill) it.gone = true;
       const empty = it.w != null && it.am <= 0 && !WEAPONS[it.w].melee; // nothing left to pick up
-      if (p.y > L.killY + 60 || it.age > (empty ? 1.5 : 22)) it.gone = true;
+      if (p.y > L.killY + 60 || it.age > (empty ? 1 : 16)) it.gone = true;
       const sp = Math.hypot(p.x - p.px, p.y - p.py) / dt;
       if (p.cn || sp < 300) it.live = false;
       if (it.live) this.thrownHit(it, sp, dt);
